@@ -56,13 +56,14 @@ impl EventLog {
 }
 
 impl CrashLog {
-    #[cfg(target_family = "windows")]
-    pub fn from_event_logs(path: Option<&Path>) -> Result<Vec<Self>, Error> {
-        let event_log = if let Some(path) = path {
-            EventLog::from_path(path)
-        } else {
-            EventLog::default()
-        };
-        event_log.extract()
+    /// Reads the Intel Crash Log records stored in an exported Windows Event Log (`.evtx`) file.
+    ///
+    /// The Windows event logs typically capture the records reported through ACPI.
+    #[cfg(any(
+        all(target_family = "windows", feature = "std", feature = "extraction"),
+        doc
+    ))]
+    pub fn from_evtx_file(path: &std::path::Path) -> Result<Vec<Self>, Error> {
+        EventLog::from_path(path).extract()
     }
 }

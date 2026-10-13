@@ -63,13 +63,6 @@ impl AcpiSysFs {
     }
 }
 
-impl CrashLog {
-    /// Reads the Crash Log reported through ACPI from the Linux sysfs
-    pub fn from_acpi_sysfs() -> Result<Self, Error> {
-        AcpiSysFs::default().extract()
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

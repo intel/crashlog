@@ -6,7 +6,6 @@ use super::PmtGuid;
 use super::bdf::PciBdf;
 use crate::CrashLog;
 use crate::error::Error;
-use crate::metadata::Time;
 use crate::region::Region;
 use crate::source::{Capabilities, Capability};
 use std::collections::BTreeSet;
@@ -129,14 +128,6 @@ impl PmtSysFs {
         let mut devices = self.discover_from_class();
         devices.extend(self.discover_from_pci());
         devices
-    }
-
-    pub fn get_all_endpoints(&self) -> Vec<PmtSysFsEndpoint> {
-        self.discover()
-            .into_iter()
-            .filter(|dev| !dev.is_alias())
-            .flat_map(|devid| self.get_endpoints(&devid))
-            .collect()
     }
 
     fn get_endpoints_from_vsec(path: &Path) -> Vec<PmtSysFsEndpoint> {
@@ -368,22 +359,6 @@ impl PmtSysFsEndpoint {
 
     pub(super) fn name(&self) -> Option<String> {
         self.path.file_name()?.to_str().map(String::from)
-    }
-}
-
-impl CrashLog {
-    /// Reads the Crash Log reported through all Intel PMT devices from the Linux sysfs
-    pub fn from_pmt_sysfs() -> Result<Self, Error> {
-        let regions: Vec<Region> = PmtSysFs::default()
-            .get_all_endpoints()
-            .into_iter()
-            .filter_map(|dev| dev.extract().ok())
-            .flat_map(|crashlog| crashlog.regions)
-            .collect();
-
-        let mut crashlog = CrashLog::from_regions(regions)?;
-        crashlog.metadata.time = Time::now();
-        Ok(crashlog)
     }
 }
 
