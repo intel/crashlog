@@ -9,6 +9,8 @@ use crate::cper::{Cper, CperSectionBody};
 use crate::metadata::Metadata;
 use crate::node::Node;
 use crate::region::Region;
+#[cfg(feature = "extraction")]
+use crate::source::{Capability, CrashLogSource};
 #[cfg(not(feature = "std"))]
 use alloc::{collections::VecDeque, vec, vec::Vec};
 #[cfg(feature = "std")]
@@ -53,17 +55,6 @@ impl CrashLog {
             .filter_map(|entry| Region::from_cper_section(&entry.cper_section))
             .collect();
         CrashLog::from_regions(regions)
-    }
-
-    #[cfg(any(all(target_os = "windows", feature = "extraction"), doc))]
-    /// Searches for any Intel Crash Log logged in the Windows event logs.
-    ///
-    /// The Windows event logs typically captures the records reported through ACPI.
-    pub fn from_windows_event_logs(path: Option<&std::path::Path>) -> Result<Vec<Self>, Error> {
-        Self::from_event_logs(path).map_err(|err| {
-            log::error!("Error while accessing windows event logs: {err}");
-            Error::InternalError
-        })
     }
 
     /// Extracts the Crash Log records from [Cper] record.
@@ -141,5 +132,31 @@ impl CrashLog {
             }
         }
         root
+    }
+
+    /// Reads the Crash Log records reported from the system.
+    ///
+    /// The extraction uses the distinct sources that have the [`Capability::Extract`] capability.
+    /// If a source fails during extraction, it is logged and skipped.
+    ///
+    /// Returns [`Error::NoCrashLogFound`] when nothing was extracted.
+    #[cfg(feature = "extraction")]
+    pub fn extract() -> Result<Vec<Self>, Error> {
+        let crashlogs: Vec<_> = CrashLogSource::discover_distinct()
+            .into_iter()
+            .filter(|src| src.capabilities().contains(&Capability::Extract))
+            .filter_map(|src| {
+                src.extract()
+                    .inspect_err(|err| log::warn!("Cannot extract Crash Log from {src}: {err}"))
+                    .ok()
+            })
+            .flatten()
+            .collect();
+
+        if crashlogs.is_empty() {
+            return Err(Error::NoCrashLogFound);
+        }
+
+        Ok(crashlogs)
     }
 }

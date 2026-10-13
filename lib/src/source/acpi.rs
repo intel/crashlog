@@ -27,7 +27,7 @@ impl Acpi {
         {
             match self.sysfs.extract() {
                 Ok(crashlog) => return Ok(crashlog),
-                Err(err) => log::error!("Cannot extract Crash Log from ACPI sysfs: {err}"),
+                Err(err) => log::warn!("Cannot extract Crash Log from ACPI sysfs: {err}"),
             }
         }
 
@@ -35,7 +35,7 @@ impl Acpi {
         {
             match efi::extract_crashlog() {
                 Ok(crashlog) => return Ok(crashlog),
-                Err(err) => log::error!("Cannot extract Crash Log from ACPI tables: {err}"),
+                Err(err) => log::warn!("Cannot extract Crash Log from ACPI tables: {err}"),
             }
         }
 

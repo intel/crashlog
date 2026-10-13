@@ -134,33 +134,17 @@ pub unsafe extern "C" fn crashlog_read_from_buffer(
         .unwrap_or(ptr::null_mut())
 }
 
-/// Reads the Crash Log from the UEFI System Table.
+/// Extracts the Crash Logs from all the sources available on the platform.
+///
+/// The returned iterator must be consumed using [`crashlog_next`].
 ///
 /// # Errors
 ///
-/// Returns a `NULL` pointer if the Crash Log records cannot be found.
-#[cfg(all(target_os = "uefi", feature = "extraction"))]
+/// Returns a `NULL` pointer if no Crash Log could be extracted.
+#[cfg(feature = "extraction")]
 #[unsafe(no_mangle)]
-pub extern "C" fn crashlog_read_from_system_table(
-    context: *mut CrashLogContext,
-    system_table: *mut c_void,
-) -> *mut CrashLog {
-    CrashLog::from_system_table(NonNull::new(system_table as *mut SystemTable))
-        .map(alloc)
-        .unwrap_or(ptr::null_mut())
-}
-
-/// Reads the Crash Log records from the Windows Event Logs.
-///
-/// # Errors
-///
-/// Returns a `NULL` pointer if the Crash Log records cannot be found.
-#[cfg(any(all(target_os = "windows", feature = "extraction"), doc))]
-#[unsafe(no_mangle)]
-pub extern "C" fn crashlog_read_from_windows_event_logs(
-    context: *mut CrashLogContext,
-) -> *mut CrashLogs {
-    CrashLog::from_windows_event_logs(None)
+pub extern "C" fn crashlog_extract(context: *mut CrashLogContext) -> *mut CrashLogs {
+    CrashLog::extract()
         .map(|crashlogs| {
             alloc(CrashLogs {
                 crashlogs: VecDeque::from(crashlogs),
@@ -169,30 +153,17 @@ pub extern "C" fn crashlog_read_from_windows_event_logs(
         .unwrap_or(ptr::null_mut())
 }
 
-/// Reads the Crash Log reported through ACPI from the linux sysfs
+/// Sets the UEFI System Table used by the extraction functions.
 ///
-/// # Errors
+/// # Safety
 ///
-/// Returns a `NULL` pointer if the Crash Log record cannot be found.
-#[cfg(any(all(target_os = "linux", feature = "extraction"), doc))]
+/// `system_table` must point to a valid UEFI System Table.
+#[cfg(all(target_os = "uefi", feature = "extraction"))]
 #[unsafe(no_mangle)]
-pub extern "C" fn crashlog_read_from_acpi_sysfs(context: *mut CrashLogContext) -> *mut CrashLog {
-    CrashLog::from_acpi_sysfs()
-        .map(alloc)
-        .unwrap_or(ptr::null_mut())
-}
-
-/// Reads the Crash Log reported through Intel PMT from the linux sysfs
-///
-/// # Errors
-///
-/// Returns a `NULL` pointer if the Crash Log record cannot be found.
-#[cfg(any(all(target_os = "linux", feature = "extraction"), doc))]
-#[unsafe(no_mangle)]
-pub extern "C" fn crashlog_read_from_pmt_sysfs(context: *mut CrashLogContext) -> *mut CrashLog {
-    CrashLog::from_pmt_sysfs()
-        .map(alloc)
-        .unwrap_or(ptr::null_mut())
+pub unsafe extern "C" fn crashlog_set_system_table(system_table: *mut c_void) {
+    if let Some(system_table) = NonNull::new(system_table as *mut SystemTable) {
+        unsafe { uefi::table::set_system_table(system_table.as_ptr()) }
+    }
 }
 
 /// Returns the next Crash Log in the iterator.
@@ -243,7 +214,8 @@ pub unsafe extern "C" fn crashlog_next(
 /// This must be called with a pointer to a [`CrashLogContext`] that was earlier obtained by
 /// calling the [`crashlog_init`] function.
 ///
-/// The `crashlog` pointer must be obtained using one of the `crashlog_read_from_*` functions.
+/// The `crashlog` pointer must be obtained using the `crashlog_read_from_buffer` or
+/// `crashlog_next` functions.
 ///
 /// # Errors
 ///
