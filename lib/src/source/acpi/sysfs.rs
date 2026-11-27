@@ -5,6 +5,7 @@ use crate::CrashLog;
 use crate::bert::Berr;
 use crate::error::Error;
 use crate::metadata::Time;
+use crate::source::SourceProperties;
 use std::path::{Path, PathBuf};
 
 pub(super) struct AcpiSysFs {
@@ -57,6 +58,7 @@ impl AcpiSysFs {
 
         let mut crashlog = CrashLog::from_berr(berr)?;
         crashlog.metadata.time = Time::now();
+        crashlog.metadata.source_properties = Some(SourceProperties::Acpi);
         Ok(crashlog)
     }
 }

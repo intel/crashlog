@@ -239,23 +239,6 @@ impl PmtSysFs {
         }
     }
 
-    pub fn extract(&self, dev: &PmtDeviceId) -> Result<Vec<CrashLog>, Error> {
-        let mut crashlogs = Vec::new();
-
-        for endpoint in self.get_endpoints(dev) {
-            match endpoint.extract() {
-                Ok(mut crashlog) => {
-                    crashlog.metadata.time = Time::now();
-                    crashlogs.push(crashlog);
-                }
-                Err(Error::EmptyRegion) => (),
-                Err(err) => return Err(err),
-            }
-        }
-
-        Ok(crashlogs)
-    }
-
     pub fn capabilities(&self, dev: &PmtDeviceId) -> Capabilities {
         let mut capabilities = Capabilities::new();
 
@@ -264,13 +247,6 @@ impl PmtSysFs {
         }
 
         capabilities
-    }
-
-    pub fn guids(&self, dev: &PmtDeviceId) -> BTreeSet<PmtGuid> {
-        self.get_endpoints(dev)
-            .into_iter()
-            .filter_map(|endpoint| endpoint.guid())
-            .collect()
     }
 }
 
@@ -384,6 +360,14 @@ impl PmtSysFsEndpoint {
             .inspect_err(|err| log::warn!("Cannot read GUID from {}: {err}", path.display()))
             .map(PmtGuid::new)
             .ok()
+    }
+
+    pub(super) fn guids(&self) -> BTreeSet<PmtGuid> {
+        self.guid().into_iter().collect()
+    }
+
+    pub(super) fn name(&self) -> Option<String> {
+        self.path.file_name()?.to_str().map(String::from)
     }
 }
 
@@ -642,9 +626,6 @@ mod tests {
         let dev = sysfs.get_endpoints(&devices[0]);
         let guid = dev[0].guid().unwrap();
         assert_eq!(guid, PmtGuid::new(0x00d6d3e2));
-
-        let guids = sysfs.guids(&devices[0]);
-        assert!(guids.contains(&PmtGuid::new(0x00d6d3e2)));
     }
 
     #[test]
