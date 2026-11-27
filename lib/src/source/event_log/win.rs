@@ -3,6 +3,7 @@
 
 use crate::CrashLog;
 use crate::metadata::{Metadata, Time, TimeZone};
+use crate::source::SourceProperties;
 use std::alloc::{Layout, alloc, dealloc};
 use std::collections::{BTreeMap, HashMap};
 use std::ffi::c_void;
@@ -148,10 +149,12 @@ struct EvtRecord {
 
 impl EvtRecord {
     fn new(id: u32) -> Self {
-        Self {
+        let mut record = Self {
             id,
             ..Default::default()
-        }
+        };
+        record.metadata.source_properties = Some(SourceProperties::EventLog);
+        record
     }
 
     fn add_chunk(&mut self, seq_num: u32, chunk: &[u8]) {

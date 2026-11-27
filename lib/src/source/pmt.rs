@@ -8,13 +8,15 @@ mod sysfs;
 
 use crate::CrashLog;
 use crate::error::Error;
+#[cfg(target_os = "linux")]
+use crate::metadata::Time;
 use crate::source::Capabilities;
+#[cfg(target_os = "linux")]
+use crate::source::SourceProperties;
 #[cfg(not(feature = "std"))]
-use alloc::{
-    collections::BTreeSet, fmt, format, str::FromStr, string::String, string::ToString, vec::Vec,
-};
+use alloc::{fmt, format, str::FromStr, string::String, string::ToString, vec::Vec};
 #[cfg(feature = "std")]
-use std::{collections::BTreeSet, fmt, str::FromStr};
+use std::{fmt, str::FromStr};
 #[cfg(all(target_os = "linux", feature = "std"))]
 use sysfs::PmtSysFs;
 #[cfg(all(target_os = "linux", feature = "control_commands"))]
@@ -71,7 +73,26 @@ impl Pmt {
 
     #[cfg(target_os = "linux")]
     pub fn extract(&self, dev: &PmtDeviceId) -> Result<Vec<CrashLog>, Error> {
-        self.sysfs.extract(dev)
+        let mut crashlogs = Vec::new();
+        let bdf = self.bdf(dev);
+
+        for endpoint in self.sysfs.get_endpoints(dev) {
+            match endpoint.extract() {
+                Ok(mut crashlog) => {
+                    crashlog.metadata.source_properties = Some(SourceProperties::Pmt {
+                        name: endpoint.name(),
+                        bdf: bdf.clone(),
+                        guids: endpoint.guids(),
+                    });
+                    crashlog.metadata.time = Time::now();
+                    crashlogs.push(crashlog);
+                }
+                Err(Error::EmptyRegion) => (),
+                Err(err) => return Err(err),
+            }
+        }
+
+        Ok(crashlogs)
     }
 
     #[cfg(not(target_os = "linux"))]
@@ -174,47 +195,15 @@ impl Pmt {
     }
 
     #[cfg(target_os = "linux")]
-    pub fn guids(&self, dev: &PmtDeviceId) -> Option<BTreeSet<PmtGuid>> {
-        let guids = self.sysfs.guids(dev);
-        (!guids.is_empty()).then_some(guids)
-    }
-
-    #[cfg(not(target_os = "linux"))]
-    pub fn guids(&self, _dev: &PmtDeviceId) -> Option<BTreeSet<PmtGuid>> {
-        None
-    }
-
     fn bdf(&self, dev: &PmtDeviceId) -> Option<PciBdf> {
         match dev {
             PmtDeviceId::Bdf(bdf) => Some(bdf.clone()),
-            #[cfg(target_os = "linux")]
             PmtDeviceId::Name(name) => self.sysfs.get_bdf_from_named_endpoint(name),
-            #[cfg(not(target_os = "linux"))]
-            PmtDeviceId::Name(_) => None,
         }
-    }
-
-    /// Returns a name identifying the PMT source
-    ///
-    /// For a named PMT endpoint, the PCI BDF is looked up in sysfs and appended when it can be
-    /// resolved.
-    pub fn filename(&self, dev: &PmtDeviceId) -> String {
-        dev.filename(self.bdf(dev).as_ref())
     }
 }
 
 impl PmtDeviceId {
-    /// Returns a name identifying this source
-    ///
-    /// `bdf` is the PCI BDF of a `Name` source, ignored for `Bdf` sources. No I/O is done here.
-    pub(super) fn filename(&self, bdf: Option<&PciBdf>) -> String {
-        match (self, bdf) {
-            (Self::Bdf(bdf), _) => bdf.to_filename(),
-            (Self::Name(name), Some(bdf)) => format!("{name}_{}", bdf.to_filename()),
-            (Self::Name(name), None) => name.clone(),
-        }
-    }
-
     /// Returns if the source is already an alias of another source in the system
     pub(super) fn is_alias(&self) -> bool {
         matches!(self, PmtDeviceId::Bdf(..))

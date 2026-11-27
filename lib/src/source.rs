@@ -30,22 +30,21 @@ mod acpi;
 mod capability;
 mod event_log;
 mod pmt;
+mod properties;
 
 use crate::CrashLog;
 use crate::error::Error;
 use acpi::Acpi;
 #[cfg(not(feature = "std"))]
-use alloc::{
-    collections::BTreeSet, fmt, format, str::FromStr, string::String, string::ToString, vec,
-    vec::Vec,
-};
+use alloc::{fmt, str::FromStr, string::String, string::ToString, vec, vec::Vec};
 use event_log::EventLog;
 use pmt::{Pmt, PmtDeviceId};
 #[cfg(feature = "std")]
-use std::{collections::BTreeSet, fmt, str::FromStr};
+use std::{fmt, str::FromStr};
 
 pub use capability::{Capabilities, Capability};
-pub use pmt::PmtGuid;
+pub use pmt::{PciBdf, PmtGuid};
+pub use properties::SourceProperties;
 
 /// Represents a source from which Crash Log data can be extracted
 ///
@@ -96,43 +95,6 @@ impl fmt::Display for ParseCrashLogSourceError {
             Self::InvalidSource => write!(f, "Invalid source"),
             Self::InvalidParameter => write!(f, "Invalid parameter"),
         }
-    }
-}
-
-/// Properties of the Crash Log source
-///
-/// # Display
-///
-/// - `Pmt`: the endpoint PMT GUIDs in ascending numeric order, joined with `+`.
-///   Each PMT GUID is shown by name if known, otherwise as `0x` followed by 8 hex digits:
-///
-/// ```text
-/// BMG_X2_PUNIT+BMG_X2_OOBMSM
-/// 0x00D6D3E2+BMG_G31_PUNIT
-/// ```
-#[derive(Debug, Clone, Eq, Ord, PartialEq, PartialOrd)]
-#[non_exhaustive]
-pub enum SourceProperties {
-    /// Intel PMT Device properties
-    #[non_exhaustive]
-    Pmt {
-        /// GUIDs of the PMT Crash Log endpoints
-        guids: BTreeSet<PmtGuid>,
-    },
-}
-
-impl fmt::Display for SourceProperties {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        match self {
-            Self::Pmt { guids } => {
-                let mut guid_sep = "";
-                for guid in guids {
-                    write!(f, "{guid_sep}{guid}")?;
-                    guid_sep = "+";
-                }
-            }
-        }
-        Ok(())
     }
 }
 
@@ -228,18 +190,11 @@ impl CrashLogSource {
     /// Returns the Crash Log extracted from the platform using the current Crash Log source
     #[cfg(feature = "extraction")]
     pub fn extract(&self) -> Result<Vec<CrashLog>, Error> {
-        let mut crashlogs = match self {
+        match self {
             Self::Acpi => Acpi::default().extract().map(|crashlog| vec![crashlog]),
             Self::PmtDevice(dev) => Pmt::default().extract(dev),
             Self::EventLog => EventLog::default().extract(),
-        };
-
-        if let Ok(ref mut crashlogs) = crashlogs {
-            for crashlog in crashlogs.iter_mut() {
-                crashlog.metadata.source = Some(self.clone());
-            }
         }
-        crashlogs
     }
 
     /// Triggers an on-demand Crash Log collection on this source
@@ -305,51 +260,11 @@ impl CrashLogSource {
             Self::PmtDevice(dev) => Pmt::default().capabilities(dev),
         }
     }
-
-    /// Returns the properties of the Crash Log source
-    ///
-    /// Returns [None] on non-PMT Crash Log sources, on non-Linux, or when no GUID could be read
-    pub fn properties(&self) -> Option<SourceProperties> {
-        match self {
-            Self::PmtDevice(dev) => {
-                let guids = Pmt::default().guids(dev)?;
-                Some(SourceProperties::Pmt { guids })
-            }
-            _ => None,
-        }
-    }
-
-    /// Returns a name that can be used for files holding Crash Logs extracted from this source
-    ///
-    /// For a named PMT endpoint, the PCI BDF is looked up in sysfs and appended when found
-    /// (`pmt_crashlog0_0000_03_00.0`).
-    pub fn filename(&self) -> String {
-        match self {
-            Self::Acpi | Self::EventLog => self.to_string(),
-            Self::PmtDevice(dev) => format!("pmt_{}", Pmt::default().filename(dev)),
-        }
-    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::pmt::PciBdf;
     use super::*;
-
-    #[test]
-    fn filename() {
-        let bdf = PciBdf::new(0, 3, 0, 0);
-        let named = PmtDeviceId::Name("crashlog0".to_string());
-        let by_bdf = PmtDeviceId::Bdf(PciBdf::new(0, 0, 0x0a, 0));
-
-        assert_eq!(named.filename(Some(&bdf)), "crashlog0_0000_03_00.0");
-        assert_eq!(named.filename(None), "crashlog0");
-        assert_eq!(by_bdf.filename(None), "0000_00_0a.0");
-        assert_eq!(by_bdf.filename(Some(&bdf)), "0000_00_0a.0");
-
-        assert_eq!(CrashLogSource::Acpi.filename(), "acpi");
-        assert_eq!(CrashLogSource::EventLog.filename(), "evt");
-    }
 
     #[test]
     fn parse() {
