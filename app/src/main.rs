@@ -95,7 +95,7 @@ impl Command {
             Command::Extract {
                 output_path,
                 sources,
-            } => extract::extract(output_path.as_deref(), sources.clone()),
+            } => extract::extract(output_path.as_deref(), sources.clone())?,
             Command::Decode { input_file } => {
                 decode::decode(&mut cm, input_file, std::io::stdout().lock())?
             }

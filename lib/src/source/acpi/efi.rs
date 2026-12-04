@@ -8,7 +8,6 @@ use crate::{CrashLog, Error};
 use acpi::{AcpiHandler, AcpiTables, PhysicalMapping};
 use alloc::string::ToString;
 use core::ptr::NonNull;
-use uefi_raw::table::system::SystemTable;
 
 #[derive(Clone)]
 struct IdentityMapped;
@@ -89,15 +88,4 @@ pub(super) fn extract_crashlog() -> Result<CrashLog, Error> {
     };
 
     Ok(crashlog)
-}
-
-impl CrashLog {
-    /// Reads the Crash Log records from the EFI System Table.
-    pub fn from_system_table(system_table: Option<NonNull<SystemTable>>) -> Result<Self, Error> {
-        if let Some(system_table) = system_table {
-            unsafe { uefi::table::set_system_table(system_table.as_ptr()) }
-        }
-
-        extract_crashlog()
-    }
 }

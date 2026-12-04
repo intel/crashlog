@@ -42,6 +42,7 @@ pub enum Error {
     ControlCommandRejected,
     CrashLogPending,
     SourceBusy,
+    InvalidFilename,
 }
 
 #[cfg(feature = "std")]
@@ -80,6 +81,7 @@ impl fmt::Display for Error {
             Error::ControlCommandRejected => write!(f, "Control command was rejected"),
             Error::CrashLogPending => write!(f, "A Crash Log collection is already pending"),
             Error::SourceBusy => write!(f, "Crash Log source is busy"),
+            Error::InvalidFilename => write!(f, "Invalid Crash Log filename"),
         }
     }
 }
