@@ -3,6 +3,8 @@
 
 //! A tree-like data structure containing the decoded Crash Log registers.
 
+mod decode;
+
 #[cfg(feature = "std")]
 use std::collections::{BTreeMap, btree_map};
 
@@ -17,7 +19,7 @@ use alloc::{
 use serde::ser::{Serialize, SerializeMap, Serializer};
 
 /// Crash Log register tree node type
-#[derive(Debug, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq, Clone)]
 pub enum NodeType {
     /// Root of the register tree
     #[default]
@@ -235,6 +237,17 @@ impl Node {
                 } else {
                     self_child.merge(child)
                 }
+            } else {
+                self.add(child)
+            }
+        }
+    }
+
+    pub fn merge_override(&mut self, other: Node) {
+        for (_, child) in other.children {
+            if let Some(self_child) = self.children.get_mut(&child.name) {
+                self_child.kind = child.kind.clone();
+                self_child.merge_override(child)
             } else {
                 self.add(child)
             }
