@@ -3,6 +3,12 @@
 
 //! Data structures used in the Crash Log record headers.
 
+mod header_type;
+mod reason;
+mod record_size;
+pub mod record_types;
+mod version;
+
 #[cfg(feature = "collateral_manager")]
 use crate::collateral::{CollateralManager, CollateralTree, ItemPath, PVSS};
 use crate::errata::Errata;
@@ -18,252 +24,10 @@ use alloc::{
 #[cfg(feature = "std")]
 use std::fmt;
 
-/// Lists all the Crash Log record types.
-///
-/// cbindgen:ignore
-pub mod record_types {
-    pub const PMC: u8 = 0x1;
-    pub const PMC_FW_TRACE: u8 = 0x2;
-    pub const PUNIT: u8 = 0x3;
-    pub const PCORE: u8 = 0x4;
-    pub const ECORE: u8 = 0x6;
-    pub const UNCORE: u8 = 0x8;
-    pub const PMC_TRACE: u8 = 0x11;
-    pub const TCSS: u8 = 0x16;
-    pub const PMC_RST: u8 = 0x17;
-    pub const PCODE: u8 = 0x19;
-    pub const CRASHLOG_AGENT: u8 = 0x1C;
-    pub const BOX: u8 = 0x3D;
-    pub const MCA: u8 = 0x3E;
-}
-
-#[derive(Debug, Default, Clone)]
-pub enum HeaderType {
-    Type0,
-    #[default]
-    Type1,
-    Type2 {
-        timestamp: u64,
-        agent_version: u32,
-        reason: u32,
-    },
-    Type3 {
-        timestamp: u64,
-        agent_version: u32,
-        reason: u32,
-        completion_status: u32,
-        collection_complete: bool,
-    },
-    Type4 {
-        timestamp: u64,
-        agent_version: u32,
-        reason: u32,
-        whoami: u32,
-        misc: u32,
-    },
-    Type5 {
-        timestamp: u64,
-        agent_version: u32,
-        reason: u32,
-        completion_status: u32,
-        collection_complete: bool,
-        error_status: u32,
-    },
-    Type6 {
-        timestamp: u64,
-        agent_version: u32,
-        reason: u32,
-        die_id: u8,
-        socket_id: u8,
-        completion_status_size: u16,
-        completion_status: Vec<u32>,
-        collection_complete: bool,
-    },
-
-    Type0LegacyServer {
-        timestamp: u64,
-        agent_version: u32,
-        reason: u32,
-        die_id: u8,
-        socket_id: u8,
-        completion_status: u32,
-        collection_complete: bool,
-    },
-
-    Type0LegacyGpu {
-        timestamp: u64,
-        agent_version: u32,
-        reason: u32,
-        completion_status: u32,
-        collection_complete: bool,
-    },
-}
-
-impl HeaderType {
-    fn type2_from_slice(slice: &[u8]) -> Option<Self> {
-        let timestamp = u64::from_le_bytes(slice.get(8..16)?.try_into().ok()?);
-        let agent_version = u32::from_le_bytes(slice.get(16..20)?.try_into().ok()?);
-        let reason = u32::from_le_bytes(slice.get(20..24)?.try_into().ok()?);
-
-        Some(HeaderType::Type2 {
-            timestamp,
-            agent_version,
-            reason,
-        })
-    }
-
-    fn type3_from_slice(slice: &[u8]) -> Option<Self> {
-        let timestamp = u64::from_le_bytes(slice.get(8..16)?.try_into().ok()?);
-        let agent_version = u32::from_le_bytes(slice.get(16..20)?.try_into().ok()?);
-        let reason = u32::from_le_bytes(slice.get(20..24)?.try_into().ok()?);
-        let cs_data = u32::from_le_bytes(slice.get(24..28)?.try_into().ok()?);
-        let completion_status = cs_data & 0x7FFFFFFF;
-        let collection_complete = (cs_data >> 31) != 0;
-
-        Some(HeaderType::Type3 {
-            timestamp,
-            agent_version,
-            reason,
-            completion_status,
-            collection_complete,
-        })
-    }
-
-    fn type4_from_slice(slice: &[u8]) -> Option<Self> {
-        let timestamp = u64::from_le_bytes(slice.get(8..16)?.try_into().ok()?);
-        let agent_version = u32::from_le_bytes(slice.get(16..20)?.try_into().ok()?);
-        let reason = u32::from_le_bytes(slice.get(20..24)?.try_into().ok()?);
-        let whoami = u32::from_le_bytes(slice.get(24..28)?.try_into().ok()?);
-        let misc = u32::from_le_bytes(slice.get(28..32)?.try_into().ok()?);
-
-        Some(HeaderType::Type4 {
-            timestamp,
-            agent_version,
-            reason,
-            whoami,
-            misc,
-        })
-    }
-
-    fn type5_from_slice(slice: &[u8]) -> Option<Self> {
-        let timestamp = u64::from_le_bytes(slice.get(8..16)?.try_into().ok()?);
-        let agent_version = u32::from_le_bytes(slice.get(16..20)?.try_into().ok()?);
-        let reason = u32::from_le_bytes(slice.get(20..24)?.try_into().ok()?);
-        let cs_data = u32::from_le_bytes(slice.get(24..28)?.try_into().ok()?);
-        let completion_status = cs_data & 0x7FFFFFFF;
-        let collection_complete = (cs_data >> 31) != 0;
-        let error_status = u32::from_le_bytes(slice.get(28..32)?.try_into().ok()?);
-
-        Some(HeaderType::Type5 {
-            timestamp,
-            agent_version,
-            reason,
-            completion_status,
-            collection_complete,
-            error_status,
-        })
-    }
-
-    fn type6_from_slice(slice: &[u8]) -> Option<Self> {
-        let timestamp = u64::from_le_bytes(slice.get(8..16)?.try_into().ok()?);
-        let agent_version = u32::from_le_bytes(slice.get(16..20)?.try_into().ok()?);
-        let reason = u32::from_le_bytes(slice.get(20..24)?.try_into().ok()?);
-        let die_skt_info = slice.get(24..28)?;
-
-        let die_id = die_skt_info[0];
-        let socket_id = die_skt_info[1];
-        let completion_status_size = u16::from_le_bytes(die_skt_info[2..4].try_into().ok()?) & 0x7F;
-        let collection_complete = (die_skt_info[3] & 0x80) != 0;
-
-        let completion_status = (0..completion_status_size)
-            .map(|dword| {
-                let index = (28 + dword * 4) as usize;
-                Some(u32::from_le_bytes(
-                    slice.get(index..index + 4)?.try_into().ok()?,
-                ))
-            })
-            .collect::<Option<Vec<u32>>>()?;
-
-        Some(HeaderType::Type6 {
-            timestamp,
-            agent_version,
-            reason,
-            die_id,
-            socket_id,
-            completion_status_size,
-            completion_status,
-            collection_complete,
-        })
-    }
-
-    fn type0_legacy_server_from_slice(slice: &[u8]) -> Option<Self> {
-        let reason = u32::from_le_bytes(slice.get(4..8)?.try_into().ok()?);
-        let timestamp = u64::from_le_bytes(slice.get(8..16)?.try_into().ok()?);
-        let agent_version = u32::from_le_bytes(slice.get(20..24)?.try_into().ok()?);
-        let socket_id = *slice.get(24)?;
-        let cs_data = u32::from_le_bytes(slice.get(28..32)?.try_into().ok()?);
-        let completion_status = cs_data & 0x7FFFFFFF;
-        let collection_complete = (cs_data >> 31) != 0;
-
-        // Encoded die_id
-        let revision = slice.first()?;
-        let die_idx = revision & 0x3;
-
-        let die_id = if ((revision >> 7) & 1) == 1 {
-            die_idx + 9
-        } else {
-            die_idx << 2
-        };
-
-        Some(HeaderType::Type0LegacyServer {
-            timestamp,
-            agent_version,
-            reason,
-            die_id,
-            socket_id,
-            completion_status,
-            collection_complete,
-        })
-    }
-
-    fn type0_legacy_gpu_from_slice(slice: &[u8]) -> Option<Self> {
-        let reason = u32::from_le_bytes(slice.get(4..8)?.try_into().ok()?);
-        let timestamp = u64::from_le_bytes(slice.get(8..16)?.try_into().ok()?);
-        let agent_version = u32::from_le_bytes(slice.get(20..24)?.try_into().ok()?);
-        let cs_data = u32::from_le_bytes(slice.get(28..32)?.try_into().ok()?);
-        let completion_status = cs_data & 0x7FFFFFFF;
-        let collection_complete = (cs_data >> 31) != 0;
-
-        Some(HeaderType::Type0LegacyGpu {
-            timestamp,
-            agent_version,
-            reason,
-            completion_status,
-            collection_complete,
-        })
-    }
-
-    pub fn from_slice(header_type_value: u16, slice: &[u8]) -> Result<Self, Error> {
-        match header_type_value {
-            0 => Ok(HeaderType::Type0),
-            1 => Ok(HeaderType::Type1),
-            2 => Self::type2_from_slice(slice).ok_or(Error::InvalidHeader),
-            3 => Self::type3_from_slice(slice).ok_or(Error::InvalidHeader),
-            4 => Self::type4_from_slice(slice).ok_or(Error::InvalidHeader),
-            5 => Self::type5_from_slice(slice).ok_or(Error::InvalidHeader),
-            6 => Self::type6_from_slice(slice).ok_or(Error::InvalidHeader),
-            type_value => Err(Error::InvalidHeaderType(type_value)),
-        }
-    }
-
-    pub fn from_slice_type0_legacy_server(slice: &[u8]) -> Result<Self, Error> {
-        Self::type0_legacy_server_from_slice(slice).ok_or(Error::InvalidHeader)
-    }
-
-    pub fn from_slice_type0_legacy_gpu(slice: &[u8]) -> Result<Self, Error> {
-        Self::type0_legacy_gpu_from_slice(slice).ok_or(Error::InvalidHeader)
-    }
-}
+pub use header_type::HeaderType;
+pub use reason::Reason;
+pub use record_size::RecordSize;
+pub use version::Version;
 
 /// Header of a Crash Log record
 #[derive(Debug, Default, Clone)]
@@ -446,6 +210,15 @@ impl Header {
         })
     }
 
+    #[cfg(feature = "collateral_manager")]
+    pub(crate) fn decode<T: CollateralTree>(&self, cm: &mut CollateralManager<T>) -> Node {
+        let mut root = Node::from(self);
+        if let Err(err) = self.decode_project_specific_reason(cm, &mut root) {
+            log::error!("Failed to decode reason field: {}", err);
+        }
+        root
+    }
+
     /// Returns the size of the header in bytes.
     pub fn header_size(&self) -> usize {
         match self.header_type {
@@ -516,134 +289,6 @@ impl fmt::Display for Header {
     }
 }
 
-/// Version of the Crash Log record
-#[derive(Clone, Debug, Default)]
-pub struct Version {
-    /// Revision of the record
-    pub revision: u32,
-    /// Type of the header
-    pub header_type: u16,
-    /// Product that generated the record
-    pub product_id: u32,
-    /// Type of the record
-    pub record_type: u8,
-    /// Indicates if the record has been consumed by IAFW
-    pub consumed: bool,
-    /// Integrity checker present
-    pub cldic: bool,
-}
-
-impl Version {
-    /// Creates a [Version] from the raw record
-    pub fn from_slice(slice: &[u8]) -> Option<Self> {
-        let version = u32::from_le_bytes(slice.get(0..4)?.try_into().ok()?);
-        log::trace!("Decoding record version: {:#x}", version);
-
-        if version == 0 || version == 0xdeadbeef {
-            // Termination marker
-            return None;
-        }
-
-        Some(Version {
-            cldic: (version >> 30) & 1 == 1,
-            consumed: (version >> 31) & 1 == 1,
-            revision: version & 0xFF,
-            header_type: ((version >> 8) & 0xF) as u16,
-            product_id: (version >> 12) & 0xFFF,
-            record_type: ((version >> 24) & 0x3F) as u8,
-        })
-    }
-
-    pub fn as_u32(&self) -> u32 {
-        ((self.consumed as u32) << 31)
-            | ((self.cldic as u32) << 30)
-            | ((self.record_type as u32) << 24)
-            | (self.product_id << 12)
-            | ((self.header_type as u32) << 8)
-            | self.revision
-    }
-
-    fn record_type_as_str(&self) -> Result<&'static str, Error> {
-        Ok(match self.record_type {
-            record_types::PMC => "PMC",
-            record_types::PMC_FW_TRACE => "PMC_FW_Trace",
-            record_types::PUNIT => "Punit",
-            record_types::PCORE => "PCORE",
-            record_types::ECORE => "ECORE",
-            record_types::UNCORE => "UNCORE",
-            record_types::PMC_TRACE => "PMC_TRACE",
-            record_types::TCSS => "TCSS",
-            record_types::PMC_RST => "PMC_RST",
-            record_types::PCODE => "PCODE",
-            record_types::CRASHLOG_AGENT => "CRASHLOG_AGENT",
-            record_types::BOX => "BOX",
-            record_types::MCA => "MCA",
-            rt => return Err(Error::InvalidRecordType(rt)),
-        })
-    }
-
-    pub fn errata(&self) -> Errata {
-        Errata::from_version(self)
-    }
-}
-
-impl fmt::Display for Version {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let record_type = self.record_type_as_str().unwrap_or("UNKNOWN");
-        write!(f, "{} revision {}", record_type, self.revision)
-    }
-}
-
-/// Size of the Crash Log record
-#[derive(Debug, Default, Clone)]
-pub struct RecordSize {
-    /// Size of the main section of the record in dwords
-    pub record_size: u16,
-    /// Size of the extended section of the record in dwords
-    pub extended_record_size: u16,
-}
-
-impl RecordSize {
-    /// Creates a [RecordSize] from the raw record
-    pub fn from_slice(slice: &[u8]) -> Option<Self> {
-        Some(RecordSize {
-            record_size: u16::from_le_bytes(slice.get(4..6)?.try_into().ok()?),
-            extended_record_size: u16::from_le_bytes(slice.get(6..8)?.try_into().ok()?),
-        })
-    }
-
-    /// Creates a [RecordSize] from the raw record of a product with legacy header type0
-    pub fn from_slice_type0_legacy(slice: &[u8]) -> Option<Self> {
-        Some(RecordSize {
-            record_size: u16::from_le_bytes(slice.get(16..18)?.try_into().ok()?),
-            extended_record_size: 0,
-        })
-    }
-}
-
-impl From<&RecordSize> for Node {
-    fn from(size: &RecordSize) -> Self {
-        let mut node = Node::section("record_size");
-        node.add(Node::field("record_size", size.record_size as u64));
-        node.add(Node::field(
-            "extended_record_size",
-            size.extended_record_size as u64,
-        ));
-        node
-    }
-}
-
-impl From<&Version> for Node {
-    fn from(version: &Version) -> Self {
-        let mut node = Node::field("version", version.as_u32() as u64);
-        node.add(Node::field("revision", version.revision as u64));
-        node.add(Node::field("header_type", version.header_type as u64));
-        node.add(Node::field("product_id", version.product_id as u64));
-        node.add(Node::field("record_type", version.record_type as u64));
-        node
-    }
-}
-
 impl From<&Header> for Node {
     fn from(header: &Header) -> Self {
         let mut node = Node::section("hdr");
@@ -658,7 +303,7 @@ impl From<&Header> for Node {
             } => {
                 node.add(Node::field("timestamp", timestamp));
                 node.add(Node::field("agent_version", agent_version as u64));
-                node.add(Node::field("reason", reason as u64));
+                node.add(Node::from(&reason));
             }
             HeaderType::Type3 {
                 timestamp,
@@ -669,7 +314,7 @@ impl From<&Header> for Node {
             } => {
                 node.add(Node::field("timestamp", timestamp));
                 node.add(Node::field("agent_version", agent_version as u64));
-                node.add(Node::field("reason", reason as u64));
+                node.add(Node::from(&reason));
 
                 let mut completion_status_node = Node::section("completion_status");
                 completion_status_node
@@ -689,7 +334,7 @@ impl From<&Header> for Node {
             } => {
                 node.add(Node::field("timestamp", timestamp));
                 node.add(Node::field("agent_version", agent_version as u64));
-                node.add(Node::field("reason", reason as u64));
+                node.add(Node::from(&reason));
                 node.add(Node::field("whoami", whoami as u64));
                 node.add(Node::field("misc", misc as u64));
             }
@@ -703,7 +348,7 @@ impl From<&Header> for Node {
             } => {
                 node.add(Node::field("timestamp", timestamp));
                 node.add(Node::field("agent_version", agent_version as u64));
-                node.add(Node::field("reason", reason as u64));
+                node.add(Node::from(&reason));
                 node.add(Node::field("error_status", error_status as u64));
 
                 let mut completion_status_node = Node::section("completion_status");
@@ -727,7 +372,7 @@ impl From<&Header> for Node {
             } => {
                 node.add(Node::field("timestamp", timestamp));
                 node.add(Node::field("agent_version", agent_version as u64));
-                node.add(Node::field("reason", reason as u64));
+                node.add(Node::from(&reason));
                 let mut die_skt_info = Node::section("die_skt_info");
                 die_skt_info.add(Node::field("die_id", die_id as u64));
                 die_skt_info.add(Node::field("socket_id", socket_id as u64));
@@ -759,7 +404,7 @@ impl From<&Header> for Node {
             } => {
                 node.add(Node::field("timestamp", timestamp));
                 node.add(Node::field("agent_version", agent_version as u64));
-                node.add(Node::field("reason", reason as u64));
+                node.add(Node::from(&reason));
                 node.add(Node::field("die_id", die_id as u64));
                 node.add(Node::field("socket_id", socket_id as u64));
                 node.add(Node::field("completion_status", completion_status as u64));
@@ -777,7 +422,7 @@ impl From<&Header> for Node {
             } => {
                 node.add(Node::field("timestamp", timestamp));
                 node.add(Node::field("agent_version", agent_version as u64));
-                node.add(Node::field("reason", reason as u64));
+                node.add(Node::from(&reason));
                 node.add(Node::field("completion_status", completion_status as u64));
                 node.add(Node::field(
                     "record_collection_completed",
