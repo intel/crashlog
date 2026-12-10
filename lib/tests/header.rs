@@ -103,3 +103,46 @@ fn decode_legacy_header_type0_gpu() {
         NodeType::Field { value: 1 }
     );
 }
+
+#[test]
+fn decode_reason_project_specific() {
+    let mut cm = CollateralManager::file_system_tree(Path::new(COLLATERAL_TREE_PATH)).unwrap();
+
+    let mut data = Vec::new();
+
+    let version: u32 = (0x3e << 24) | (0x7a << 12) | (2 << 8) | 42;
+    data.extend_from_slice(&version.to_le_bytes());
+    data.extend_from_slice(&6u32.to_le_bytes()); // record_size (in dwords)
+    data.extend_from_slice(&0u64.to_le_bytes()); // timestamp
+    data.extend_from_slice(&0u32.to_le_bytes()); // agent_version
+
+    let reason: u32 = (0xa << 17) | (0x1 << 16) | (2 << 12) | 0b10;
+    data.extend_from_slice(&reason.to_le_bytes());
+
+    let record = Record {
+        header: Header::from_slice(&data).unwrap().unwrap(),
+        data,
+        ..Default::default()
+    };
+
+    let root = record.decode(&mut cm);
+    let reason_node = root.get_by_path("mca.hdr.reason").unwrap();
+    assert_eq!(
+        reason_node.kind,
+        NodeType::Field {
+            value: reason as u64
+        }
+    );
+
+    // Generic fields are still decoded
+    let os_trigger = reason_node.get("os_trigger").unwrap();
+    assert_eq!(os_trigger.kind, NodeType::Field { value: 1 });
+
+    // Project-specific fields are added
+    let foo = reason_node.get("foo").unwrap();
+    assert_eq!(foo.kind, NodeType::Field { value: 0xa });
+
+    // Project-specific fields override the generic ones
+    let manual_trigger = reason_node.get("manual_trigger").unwrap();
+    assert_eq!(manual_trigger.kind, NodeType::Field { value: 1 });
+}

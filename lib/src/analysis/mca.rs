@@ -67,6 +67,17 @@ impl Bank {
             status: Status::from_u64(status)?,
         })
     }
+
+    pub(super) fn from_pcode_mca(value: u16) -> Self {
+        Self {
+            id: 4,
+            status: Status {
+                valid: true,
+                mscod: ModelSpecificCode::from_u16(value),
+                mcacod: MachineCheckErrorCode::InternalUnclassified(2),
+            },
+        }
+    }
 }
 
 impl Analyzer<'_> {
