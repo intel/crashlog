@@ -51,6 +51,7 @@ pub use properties::SourceProperties;
 /// Each source support different type of capabilities, which are represented as
 /// [Capabilities]
 #[derive(Debug, Clone, Eq, Ord, PartialEq, PartialOrd)]
+#[non_exhaustive]
 pub enum CrashLogSource {
     /// ACPI BERT table
     Acpi,

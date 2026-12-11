@@ -9,6 +9,7 @@
 use crate::header::{Version, record_types};
 
 /// Collection of Intel Crash Log erratas
+#[non_exhaustive]
 pub struct Errata {
     /// Type0 server legacy header
     ///
