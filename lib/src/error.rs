@@ -15,6 +15,7 @@ use std::{fmt, io, num, str};
 
 /// Errors reported by the Crash Log extraction and decoding functions.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Error {
     Unsupported,
     InternalError,

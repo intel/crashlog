@@ -31,6 +31,7 @@ use std::fmt;
 /// - `CORE_TIMEOUT.{transaction_queue}` - Core timeout
 /// - `MCA.BANK{n}.{mcacod}.{mscod}` - Machine Check Architecture events
 #[derive(Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Tag {
     /// Cause of the latest reset.
     ResetCause { kind: ResetKind, cause: String },
