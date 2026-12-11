@@ -41,7 +41,7 @@ impl Record {
     ///
     /// let root = record.decode_with_csv(csv.as_bytes(), 0).unwrap();
     /// let field = root.get_by_path("foo.bar").unwrap();
-    /// assert_eq!(field.kind, NodeType::Field { value: 0x42 });
+    /// assert_eq!(field.value(), Some(0x42));
     /// ```
     pub fn decode_with_csv(&self, layout: &[u8], offset: usize) -> Result<Node, Error> {
         Node::from_buffer(&self.data, layout, offset)

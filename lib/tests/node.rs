@@ -44,9 +44,9 @@ fn create_hierarchy() {
 fn export_json() {
     let mut root = Node::root();
     let field = root.create_hierarchy("foo.bar");
-    field.kind = NodeType::Field { value: 42 };
+    field.kind = Node::field("", 42).kind;
     let field = root.create_hierarchy("foo.bar.baz");
-    field.kind = NodeType::Field { value: 1 };
+    field.kind = Node::field("", 1).kind;
     let json = serde_json::to_value(&root).unwrap();
     assert_eq!(
         json,
@@ -75,15 +75,9 @@ fn merge() {
     root0.merge(root1);
     root0.merge(root2);
 
-    assert_eq!(root0.get("foo").unwrap().kind, NodeType::Field { value: 1 });
-    assert_eq!(
-        root0.get("foo0").unwrap().kind,
-        NodeType::Field { value: 2 }
-    );
-    assert_eq!(
-        root0.get("foo1").unwrap().kind,
-        NodeType::Field { value: 3 }
-    );
+    assert_eq!(root0.get("foo").unwrap().value(), Some(1));
+    assert_eq!(root0.get("foo0").unwrap().value(), Some(2));
+    assert_eq!(root0.get("foo1").unwrap().value(), Some(3));
 }
 
 #[test]

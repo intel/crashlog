@@ -4,15 +4,20 @@
 //! A tree-like data structure containing the decoded Crash Log registers.
 
 mod decode;
+mod error_marker;
+mod field;
+
+use field::Field;
 
 #[cfg(feature = "std")]
 use std::collections::{BTreeMap, btree_map};
 
 #[cfg(not(feature = "std"))]
 use alloc::{
+    boxed::Box,
     collections::{BTreeMap, btree_map},
     format,
-    string::String,
+    string::{String, ToString},
 };
 
 #[cfg(feature = "serialize")]
@@ -20,6 +25,7 @@ use serde::ser::{Serialize, SerializeMap, Serializer};
 
 /// Crash Log register tree node type
 #[derive(Debug, Default, PartialEq, Eq, Clone)]
+#[non_exhaustive]
 pub enum NodeType {
     /// Root of the register tree
     #[default]
@@ -29,11 +35,12 @@ pub enum NodeType {
     /// Root of the record section in the register tree
     Record,
     /// Crash Log field
-    Field { value: u64 },
+    Field(Box<Field>),
 }
 
 /// Node of the Crash Log register tree
 #[derive(Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Node {
     /// Name of the node
     pub name: String,
@@ -105,13 +112,13 @@ impl Node {
     /// use intel_crashlog::prelude::*;
     ///
     /// let node = Node::field("foo", 42);
-    /// assert_eq!(node.kind, NodeType::Field { value: 42 });
+    /// assert_eq!(node.value(), Some(42));
     /// assert_eq!(node.name, "foo");
     /// ```
     pub fn field(name: &str, value: u64) -> Node {
         Node {
             name: name.to_lowercase(),
-            kind: NodeType::Field { value },
+            kind: NodeType::Field(Box::new(Field::new(value))),
             ..Node::default()
         }
     }
@@ -145,7 +152,7 @@ impl Node {
     /// node.add(Node::section("bar"));
     /// if let Some(child) = node.get_mut("bar") {
     ///     // Change the node type
-    ///     child.kind = NodeType::Field { value: 42 };
+    ///     child.kind = Node::field("bar", 42).kind;
     /// }
     ///
     /// assert_eq!(node.get("bar"), Some(&Node::field("bar", 42)));
@@ -192,8 +199,8 @@ impl Node {
     /// assert_eq!(section.value(), None);
     /// ```
     pub fn value(&self) -> Option<u64> {
-        if let NodeType::Field { value } = self.kind {
-            Some(value)
+        if let NodeType::Field(ref field) = self.kind {
+            field.valid_value()
         } else {
             None
         }
@@ -310,12 +317,12 @@ impl Serialize for Node {
         S: Serializer,
     {
         match self.kind {
-            NodeType::Field { value } => {
-                if self.children.is_empty() {
-                    serializer.serialize_str(&format!("0x{value:x}"))
+            NodeType::Field(ref field) => {
+                if !field.is_valid() || self.children.is_empty() {
+                    serializer.serialize_str(&field.to_string())
                 } else {
                     let mut map = serializer.serialize_map(Some(self.children.len() + 1))?;
-                    map.serialize_entry("_value", &format!("0x{value:x}"))?;
+                    map.serialize_entry("_value", &field.to_string())?;
                     for (k, v) in self.children.iter() {
                         map.serialize_entry(k, v)?;
                     }

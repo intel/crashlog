@@ -171,11 +171,11 @@ let nodes = crashlog.decode(&mut cm);
 let status = nodes.get_by_path(
     "pcore.core0.thread0.thread.arch_state.mca.bank3.status"
 ).unwrap();
-assert_eq!(status.kind, NodeType::Field { value: 0xbe000000e1840400 });
+assert_eq!(status.value(), Some(0xbe000000e1840400));
 
 // Get the instruction pointer of the first core.
 let lip = nodes.get_by_path("pcore.core0.thread0.thread.arch_state.lip").unwrap();
-assert_eq!(lip.kind, NodeType::Field { value: 0xfffff80577036530 });
+assert_eq!(lip.value(), Some(0xfffff80577036530));
 ```
 
 ## Development

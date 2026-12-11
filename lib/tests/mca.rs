@@ -11,7 +11,7 @@ fn lnl() {
     let nodes = crashlog.decode(&mut cm);
 
     let status = nodes.get_by_path("mca.core1.thread0.bank0.ctl").unwrap();
-    assert_eq!(status.kind, NodeType::Field { value: 0x1fff });
+    assert_eq!(status.value(), Some(0x1fff));
     let status = nodes.get_by_path("mca.core7.bank0.ctl").unwrap();
-    assert_eq!(status.kind, NodeType::Field { value: 0x1de });
+    assert_eq!(status.value(), Some(0x1de));
 }

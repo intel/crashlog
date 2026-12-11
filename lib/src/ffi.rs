@@ -419,8 +419,8 @@ pub unsafe extern "C" fn crashlog_get_node_value(
 
     let node = unsafe { &*node };
     let dst = unsafe { &mut *value };
-    if let NodeType::Field { value } = node.kind {
-        *dst = value;
+    if let NodeType::Field(ref field) = node.kind {
+        *dst = field.value;
         true
     } else {
         false

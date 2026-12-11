@@ -13,28 +13,13 @@ fn lnc_three_strike_timeout() {
     let status = nodes
         .get_by_path("pcore.core0.thread0.thread.arch_state.mca.bank3.status")
         .unwrap();
-    assert_eq!(
-        status.kind,
-        NodeType::Field {
-            value: 0xbe000000e1840400
-        }
-    );
+    assert_eq!(status.value(), Some(0xbe000000e1840400));
 
     let lip = nodes
         .get_by_path("pcore.core0.thread0.thread.arch_state.lip")
         .unwrap();
-    assert_eq!(
-        lip.kind,
-        NodeType::Field {
-            value: 0xfffff80577036530
-        }
-    );
+    assert_eq!(lip.value(), Some(0xfffff80577036530));
 
     let entry = nodes.get_by_path("pcore.core0.thread0.sq.entry0").unwrap();
-    assert_eq!(
-        entry.kind,
-        NodeType::Field {
-            value: 0x47bcc051082
-        }
-    );
+    assert_eq!(entry.value(), Some(0x47bcc051082));
 }
