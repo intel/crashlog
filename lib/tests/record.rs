@@ -27,14 +27,9 @@ foo.bar;4;8;;0";
     let section = root.get_by_path("foo").unwrap();
     assert_eq!(section.kind, NodeType::Record);
     let field = root.get_by_path("foo.bar").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x18 });
+    assert_eq!(field.value(), Some(0x18));
     let field = root.get_by_path("foo.bar.baz").unwrap();
-    assert_eq!(
-        field.kind,
-        NodeType::Field {
-            value: 0x8878685848382818
-        }
-    );
+    assert_eq!(field.value(), Some(0x8878685848382818));
 }
 
 #[test]
@@ -61,17 +56,17 @@ foo.ddd.eee;32;8;;0
     let section = root.get_by_path("foo").unwrap();
     assert_eq!(section.kind, NodeType::Record);
     let field = root.get_by_path("foo.aaa").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x81 });
+    assert_eq!(field.value(), Some(0x81));
     let field = root.get_by_path("foo.aaa.bbb").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x82 });
+    assert_eq!(field.value(), Some(0x82));
     let field = root.get_by_path("foo.aaa.ccc").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x83 });
+    assert_eq!(field.value(), Some(0x83));
     let field = root.get_by_path("foo.ddd.eee").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x84 });
+    assert_eq!(field.value(), Some(0x84));
     let field = root.get_by_path("foo.ddd").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x85 });
+    assert_eq!(field.value(), Some(0x85));
     let field = root.get_by_path("foo.fff").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x86 });
+    assert_eq!(field.value(), Some(0x86));
 }
 
 #[test]
@@ -88,7 +83,7 @@ fn decode() {
 
     let root = record.decode(&mut cm);
     let version = root.get_by_path("mca.hdr.version.revision").unwrap();
-    assert_eq!(version.kind, NodeType::Field { value: 1 });
+    assert_eq!(version.value(), Some(1));
 }
 
 #[test]
@@ -114,7 +109,7 @@ fn decode_generic() {
     let mut cm = CollateralManager::file_system_tree(Path::new(COLLATERAL_TREE_PATH)).unwrap();
     let root = record.decode(&mut cm);
     let foo = root.get_by_path("mca.foo").unwrap();
-    assert_eq!(foo.kind, NodeType::Field { value: 0x42 });
+    assert_eq!(foo.value(), Some(0x42));
 }
 
 #[test]
@@ -141,10 +136,10 @@ fn decode_missing_decode_defs() {
     let root = record.decode(&mut cm);
 
     let revision = root.get_by_path("mca.hdr.version.revision").unwrap();
-    assert_eq!(revision.kind, NodeType::Field { value: 42 });
+    assert_eq!(revision.value(), Some(42));
 
     let record_size = root.get_by_path("mca.hdr.record_size.record_size").unwrap();
-    assert_eq!(record_size.kind, NodeType::Field { value: 1 });
+    assert_eq!(record_size.value(), Some(1));
 }
 
 #[test]
@@ -164,13 +159,13 @@ fn header_type6_decode() {
         .get_by_path("processors.cpu0.io1.mca.hdr.version.revision")
         .unwrap();
 
-    assert_eq!(version.kind, NodeType::Field { value: 2 });
+    assert_eq!(version.value(), Some(2));
 
     let die_id = root
         .get_by_path("processors.cpu0.io1.mca.hdr.die_skt_info.die_id")
         .unwrap();
 
-    assert_eq!(die_id.kind, NodeType::Field { value: 1 });
+    assert_eq!(die_id.value(), Some(1));
 }
 
 #[test]
@@ -211,14 +206,14 @@ foo.bar;8
 ";
     let root = record.decode_with_csv(csv.as_bytes(), 0).unwrap();
     let field = root.get_by_path("foo.bar").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x80 });
+    assert_eq!(field.value(), Some(0x80));
 
     let csv = "name;size;offset;size
 ....foo.bar;8;0
 ";
     let root = record.decode_with_csv(csv.as_bytes(), 0).unwrap();
     let field = root.get_by_path("foo.bar").unwrap();
-    assert_eq!(field.kind, NodeType::Field { value: 0x80 });
+    assert_eq!(field.value(), Some(0x80));
 }
 
 #[test]
@@ -234,7 +229,7 @@ fn box_header_type6() {
         .get_by_path("processors.cpu1.io0.mca.hdr.version.header_type")
         .unwrap();
 
-    assert_eq!(header_type.kind, NodeType::Field { value: 3 })
+    assert_eq!(header_type.value(), Some(3))
 }
 
 #[test]
@@ -250,5 +245,5 @@ fn header_type0_legacy_server() {
         .get_by_path("processors.cpu1.die10.mca.hdr.version.header_type")
         .unwrap();
 
-    assert_eq!(header_type.kind, NodeType::Field { value: 0 })
+    assert_eq!(header_type.value(), Some(0))
 }

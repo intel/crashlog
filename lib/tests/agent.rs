@@ -11,5 +11,5 @@ fn invalid_recipe() {
     let nodes = crashlog.decode(&mut cm);
 
     let status = nodes.get_by_path("crashlog_agent.status").unwrap();
-    assert_eq!(status.kind, NodeType::Field { value: 1 });
+    assert_eq!(status.value(), Some(1));
 }

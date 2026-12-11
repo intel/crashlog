@@ -53,8 +53,8 @@ fn decode_header_to_node() {
 
     let node = Node::from(&header);
     assert_eq!(
-        node.get_by_path("version.product_id").unwrap().kind,
-        NodeType::Field { value: 0x7a }
+        node.get_by_path("version.product_id").unwrap().value(),
+        Some(0x7a)
     );
 }
 
@@ -99,8 +99,8 @@ fn decode_legacy_header_type0_gpu() {
     assert_eq!(
         node.get_by_path("record_collection_completed")
             .unwrap()
-            .kind,
-        NodeType::Field { value: 1 }
+            .value(),
+        Some(1)
     );
 }
 
@@ -127,22 +127,17 @@ fn decode_reason_project_specific() {
 
     let root = record.decode(&mut cm);
     let reason_node = root.get_by_path("mca.hdr.reason").unwrap();
-    assert_eq!(
-        reason_node.kind,
-        NodeType::Field {
-            value: reason as u64
-        }
-    );
+    assert_eq!(reason_node.value(), Some(reason as u64));
 
     // Generic fields are still decoded
     let os_trigger = reason_node.get("os_trigger").unwrap();
-    assert_eq!(os_trigger.kind, NodeType::Field { value: 1 });
+    assert_eq!(os_trigger.value(), Some(1));
 
     // Project-specific fields are added
     let foo = reason_node.get("foo").unwrap();
-    assert_eq!(foo.kind, NodeType::Field { value: 0xa });
+    assert_eq!(foo.value(), Some(0xa));
 
     // Project-specific fields override the generic ones
     let manual_trigger = reason_node.get("manual_trigger").unwrap();
-    assert_eq!(manual_trigger.kind, NodeType::Field { value: 1 });
+    assert_eq!(manual_trigger.value(), Some(1));
 }

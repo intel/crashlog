@@ -138,25 +138,24 @@ impl Header {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::node::NodeType;
 
     #[test]
     fn decode_reason_type0() {
         let reason = Node::from(&Reason::from_u32(0x42));
-        assert_eq!(reason.kind, NodeType::Field { value: 0x42 });
+        assert_eq!(reason.value(), Some(0x42));
     }
 
     #[test]
     fn decode_reason_type1() {
         let reason = Node::from(&Reason::from_u32((1 << 12) | 0b1000));
         let manual_trigger = reason.get("manual_trigger").unwrap();
-        assert_eq!(manual_trigger.kind, NodeType::Field { value: 1 });
+        assert_eq!(manual_trigger.value(), Some(1));
     }
 
     #[test]
     fn decode_reason_type2() {
         let reason = Node::from(&Reason::from_u32((2 << 12) | 1));
         let manual_trigger = reason.get("manual_trigger").unwrap();
-        assert_eq!(manual_trigger.kind, NodeType::Field { value: 1 });
+        assert_eq!(manual_trigger.value(), Some(1));
     }
 }
