@@ -1,0 +1,10 @@
+name;offset;size
+error;0;1
+cdie_core_triggered;1;1
+dmu_mca_triggered;2;1
+punit_triggered;3;1
+ierr;16;1
+umc;17;1
+dcode_mca_triggered;18;1
+umcnf;19;1
+dcode_mca;22;10
