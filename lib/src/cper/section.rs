@@ -11,6 +11,7 @@ use std::fmt;
 use super::descr::CperSectionDescriptor;
 use crate::region::Region;
 use fer::FirmwareErrorRecord;
+use serde::Serialize;
 use uguid::Guid;
 
 pub mod guids {
@@ -20,10 +21,16 @@ pub mod guids {
 }
 
 /// One of the CPER section bodies defined in the UEFI 2.10 Specifications (N.2)
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "type")]
+#[non_exhaustive]
 pub enum CperSectionBody {
     FirmwareErrorRecord(FirmwareErrorRecord),
-    Unknown(Guid, Vec<u8>),
+    Unknown {
+        guid: Guid,
+        #[serde(skip_serializing)]
+        data: Vec<u8>,
+    },
 }
 
 impl CperSectionBody {
@@ -33,7 +40,10 @@ impl CperSectionBody {
             guids::FW_ERROR_RECORD => {
                 CperSectionBody::FirmwareErrorRecord(fer::FirmwareErrorRecord::from_slice(s)?)
             }
-            _ => CperSectionBody::Unknown(guid, Vec::from(s)),
+            _ => CperSectionBody::Unknown {
+                guid,
+                data: Vec::from(s),
+            },
         })
     }
 
@@ -41,7 +51,7 @@ impl CperSectionBody {
     pub fn guid(&self) -> Guid {
         match self {
             CperSectionBody::FirmwareErrorRecord(_) => guids::FW_ERROR_RECORD,
-            CperSectionBody::Unknown(guid, _) => *guid,
+            CperSectionBody::Unknown { guid, .. } => *guid,
         }
     }
 
@@ -49,7 +59,7 @@ impl CperSectionBody {
     pub fn len(&self) -> usize {
         match self {
             CperSectionBody::FirmwareErrorRecord(fer) => fer.header.len() + fer.payload.len(),
-            CperSectionBody::Unknown(_, data) => data.len(),
+            CperSectionBody::Unknown { data, .. } => data.len(),
         }
     }
 
@@ -57,7 +67,7 @@ impl CperSectionBody {
     pub fn to_bytes(&self) -> Vec<u8> {
         let bytes = match self {
             CperSectionBody::FirmwareErrorRecord(fer) => fer.to_bytes(),
-            CperSectionBody::Unknown(_, data) => data.clone(),
+            CperSectionBody::Unknown { data, .. } => data.clone(),
         };
 
         debug_assert_eq!(bytes.len(), self.len());
@@ -69,7 +79,7 @@ impl fmt::Display for CperSectionBody {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::FirmwareErrorRecord(fer) => write!(f, "Firmware Error Record - {fer}"),
-            Self::Unknown(_, _) => write!(f, "Unknown"),
+            Self::Unknown { .. } => write!(f, "Unknown"),
         }
     }
 }

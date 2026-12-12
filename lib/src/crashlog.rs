@@ -70,11 +70,14 @@ impl CrashLog {
             }
         }
 
-        if regions.is_empty() {
+        let mut crashlog = if !regions.is_empty() {
+            CrashLog::from_regions(regions)?
+        } else if !extra_cper_sections.is_empty() {
+            CrashLog::default()
+        } else {
             return Err(Error::NoCrashLogFound);
-        }
+        };
 
-        let mut crashlog = CrashLog::from_regions(regions)?;
         crashlog.metadata.extra_cper_sections = extra_cper_sections;
         Ok(crashlog)
     }
@@ -113,7 +116,7 @@ impl CrashLog {
 
     /// Returns the register tree representation of the Crash Log record headers.
     pub fn decode_without_cm(&self) -> Node {
-        let mut root = Node::root();
+        let mut root = Node::root_with_metadata(self.metadata.clone());
         for region in self.regions.iter() {
             for record in region.records.iter() {
                 root.merge(record.decode_without_cm())
@@ -125,7 +128,7 @@ impl CrashLog {
     /// Returns the register tree representation of the Crash Log record content.
     #[cfg(feature = "collateral_manager")]
     pub fn decode<T: CollateralTree>(&self, cm: &mut CollateralManager<T>) -> Node {
-        let mut root = Node::root();
+        let mut root = Node::root_with_metadata(self.metadata.clone());
         for region in self.regions.iter() {
             for record in region.records.iter() {
                 root.merge(record.decode(cm))

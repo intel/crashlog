@@ -18,7 +18,7 @@ use crate::source::SourceProperties;
 pub use time::{Time, TimeZone};
 
 /// Crash Log Metadata
-#[derive(Default, Clone)]
+#[derive(Debug, Default, Clone, Eq, PartialEq)]
 #[non_exhaustive]
 pub struct Metadata {
     /// Name of the computer where the Crash Log has been extracted from.

@@ -57,11 +57,20 @@ struct BuildStep {
     blueprint: NodeBlueprint,
 }
 
-#[derive(Default)]
 struct NodeTreeBuilder {
     root: Node,
     pending_steps: Vec<BuildStep>,
     current_path: Vec<String>,
+}
+
+impl Default for NodeTreeBuilder {
+    fn default() -> Self {
+        Self {
+            root: Node::root(),
+            pending_steps: Vec::default(),
+            current_path: Vec::default(),
+        }
+    }
 }
 
 impl NodeTreeBuilder {

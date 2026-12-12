@@ -7,7 +7,7 @@ use alloc::fmt;
 use std::fmt;
 
 /// Time zone the [Time] is expressed in
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TimeZone {
     Utc,
     Unspecified,
@@ -23,7 +23,7 @@ impl TimeZone {
 }
 
 /// Crash Log Extraction Time
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Time {
     pub year: u16,
     pub month: u8,
