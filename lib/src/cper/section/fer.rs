@@ -3,6 +3,7 @@
 
 #[cfg(not(feature = "std"))]
 use alloc::{fmt, vec::Vec};
+use serde::Serialize;
 #[cfg(feature = "std")]
 use std::fmt;
 use uguid::Guid;
@@ -21,7 +22,7 @@ pub const HEADER_REV1_SIZE: usize = 16;
 pub const HEADER_REV2_SIZE: usize = 32;
 
 /// UEFI 2.10 N.2.10. Firmware Error Record Reference Header
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct FirmwareErrorRecordHeader {
     pub error_type: u8,
     pub revision: u8,
@@ -30,9 +31,10 @@ pub struct FirmwareErrorRecordHeader {
 }
 
 /// UEFI 2.10 N.2.10. Firmware Error Record Reference
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct FirmwareErrorRecord {
     pub header: FirmwareErrorRecordHeader,
+    #[serde(skip_serializing)]
     pub payload: Vec<u8>,
 }
 

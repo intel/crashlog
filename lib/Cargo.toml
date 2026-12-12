@@ -45,6 +45,7 @@ ffi = [
 serialize = [
     "dep:serde",
     "dep:serde_json",
+    "uguid/serde",
 ]
 std = [
     "serde/std",

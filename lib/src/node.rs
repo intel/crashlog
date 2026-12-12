@@ -7,6 +7,7 @@ mod decode;
 mod error_marker;
 mod field;
 
+use crate::metadata::Metadata;
 use field::Field;
 
 #[cfg(feature = "std")]
@@ -28,9 +29,9 @@ use serde::ser::{Serialize, SerializeMap, Serializer};
 #[non_exhaustive]
 pub enum NodeType {
     /// Root of the register tree
-    #[default]
-    Root,
+    Root(Box<Metadata>),
     /// Component of the register tree
+    #[default]
     Section,
     /// Root of the record section in the register tree
     Record,
@@ -58,12 +59,20 @@ impl Node {
     ///
     /// ```
     /// use intel_crashlog::prelude::*;
+    /// use intel_crashlog::metadata::Metadata;
     ///
     /// let root = Node::root();
-    /// assert_eq!(root.kind, NodeType::Root);
+    /// assert_eq!(root.kind, NodeType::Root(Box::new(Metadata::default())));
     /// ```
     pub fn root() -> Node {
-        Node::default()
+        Self::root_with_metadata(Metadata::default())
+    }
+
+    pub(crate) fn root_with_metadata(metadata: Metadata) -> Node {
+        Node {
+            kind: NodeType::Root(Box::new(metadata)),
+            ..Node::default()
+        }
     }
 
     /// Returns a new section node.
@@ -329,9 +338,12 @@ impl Serialize for Node {
                     map.end()
                 }
             }
-            NodeType::Root => {
+            NodeType::Root(ref metadata) => {
                 let mut map = serializer.serialize_map(Some(1))?;
                 map.serialize_entry("crashlog_data", &self.children)?;
+                if !metadata.extra_cper_sections.is_empty() {
+                    map.serialize_entry("cper_sections", &metadata.extra_cper_sections)?;
+                }
                 map.end()
             }
             _ => {
