@@ -141,19 +141,22 @@ impl<T: CollateralTree> CollateralManager<T> {
         let security_levels = ["red", "white", "green", "all"];
 
         for security in security_levels {
-            let pvss = PVSS {
-                security: security.to_string(),
-                ..index.pvss.clone()
-            };
-            match self.tree.get(&pvss, &index.path) {
-                Ok(item) => {
-                    self.items.insert(index.clone(), item);
-                    return Ok(());
+            for variant in [index.pvss.variant.as_str(), "all"] {
+                let pvss = PVSS {
+                    variant: variant.to_string(),
+                    security: security.to_string(),
+                    ..index.pvss.clone()
+                };
+                match self.tree.get(&pvss, &index.path) {
+                    Ok(item) => {
+                        self.items.insert(index.clone(), item);
+                        return Ok(());
+                    }
+                    Err(Error::MissingCollateral(_, item)) => {
+                        log::debug!("No {security} {item} defined")
+                    }
+                    Err(err) => log::warn!("Unexpected error while fetching item: {err}"),
                 }
-                Err(Error::MissingCollateral(_, item)) => {
-                    log::debug!("No {security} {item} defined")
-                }
-                Err(err) => log::warn!("Unexpected error while fetching item: {err}"),
             }
         }
 
