@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: MIT
 
 pub mod fer;
+pub mod processor;
 
 #[cfg(not(feature = "std"))]
 use alloc::{fmt, vec::Vec};
@@ -11,6 +12,7 @@ use std::fmt;
 use super::descr::CperSectionDescriptor;
 use crate::region::Region;
 use fer::FirmwareErrorRecord;
+use processor::GenericProcessorError;
 use serde::Serialize;
 use uguid::Guid;
 
@@ -18,6 +20,7 @@ pub mod guids {
     //! GUIDs of the standard CPER sections
     use uguid::Guid;
     pub const FW_ERROR_RECORD: Guid = uguid::guid!("81212a96-09ed-4996-9471-8d729c8e69ed");
+    pub const PROCESSOR_GENERIC: Guid = uguid::guid!("9876ccad-47b4-4bdb-b65e-16f193c4f3db");
 }
 
 /// One of the CPER section bodies defined in the UEFI 2.10 Specifications (N.2)
@@ -26,6 +29,7 @@ pub mod guids {
 #[non_exhaustive]
 pub enum CperSectionBody {
     FirmwareErrorRecord(FirmwareErrorRecord),
+    GenericProcessorError(GenericProcessorError),
     Unknown {
         guid: Guid,
         #[serde(skip_serializing)]
@@ -35,12 +39,18 @@ pub enum CperSectionBody {
 
 impl CperSectionBody {
     /// Parses a section from a slice.
+    ///
+    /// Sections of an unsupported type are returned as [CperSectionBody::Unknown]. [None] is
+    /// returned if the section cannot be parsed (e.g. the slice is too short).
     pub fn from_slice(guid: uguid::Guid, s: &[u8]) -> Option<Self> {
         Some(match guid {
             guids::FW_ERROR_RECORD => {
-                CperSectionBody::FirmwareErrorRecord(fer::FirmwareErrorRecord::from_slice(s)?)
+                Self::FirmwareErrorRecord(FirmwareErrorRecord::from_slice(s)?)
             }
-            _ => CperSectionBody::Unknown {
+            guids::PROCESSOR_GENERIC => {
+                Self::GenericProcessorError(GenericProcessorError::from_slice(s)?)
+            }
+            _ => Self::Unknown {
                 guid,
                 data: Vec::from(s),
             },
@@ -51,6 +61,7 @@ impl CperSectionBody {
     pub fn guid(&self) -> Guid {
         match self {
             CperSectionBody::FirmwareErrorRecord(_) => guids::FW_ERROR_RECORD,
+            CperSectionBody::GenericProcessorError(_) => guids::PROCESSOR_GENERIC,
             CperSectionBody::Unknown { guid, .. } => *guid,
         }
     }
@@ -59,6 +70,7 @@ impl CperSectionBody {
     pub fn len(&self) -> usize {
         match self {
             CperSectionBody::FirmwareErrorRecord(fer) => fer.header.len() + fer.payload.len(),
+            CperSectionBody::GenericProcessorError(section) => section.len(),
             CperSectionBody::Unknown { data, .. } => data.len(),
         }
     }
@@ -67,6 +79,7 @@ impl CperSectionBody {
     pub fn to_bytes(&self) -> Vec<u8> {
         let bytes = match self {
             CperSectionBody::FirmwareErrorRecord(fer) => fer.to_bytes(),
+            CperSectionBody::GenericProcessorError(section) => section.to_bytes(),
             CperSectionBody::Unknown { data, .. } => data.clone(),
         };
 
@@ -79,6 +92,7 @@ impl fmt::Display for CperSectionBody {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         match self {
             Self::FirmwareErrorRecord(fer) => write!(f, "Firmware Error Record - {fer}"),
+            Self::GenericProcessorError(_) => write!(f, "Generic Processor Error"),
             Self::Unknown { .. } => write!(f, "Unknown"),
         }
     }

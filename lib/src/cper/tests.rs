@@ -61,3 +61,22 @@ fn cl_to_cper() {
     };
     assert_eq!(fer.payload, data);
 }
+
+#[test]
+fn truncated_section() {
+    use super::section::guids;
+
+    // Firmware Error Record revision 2 headers are 32 bytes long
+    let data = [0x02, 0x02, 0, 0, 0, 0, 0, 0, 0, 0];
+    assert!(CperSectionBody::from_slice(guids::FW_ERROR_RECORD, &data).is_none());
+
+    // Unknown section types are not parsed, so they can't be too short
+    let guid = uguid::guid!("01234567-89ab-cdef-0123-456789abcdef");
+    assert_eq!(
+        CperSectionBody::from_slice(guid, &data),
+        Some(CperSectionBody::Unknown {
+            guid,
+            data: data.to_vec()
+        })
+    );
+}
