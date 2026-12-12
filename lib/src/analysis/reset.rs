@@ -43,7 +43,11 @@ impl Analyzer<'_> {
     }
 
     pub(super) fn analyze_pmc_rst(&mut self, node: &Node) {
-        if let Some(pmc_rst) = node.get("pmc_rst").or_else(|| node.get("pmc")) {
+        if let Some(pmc_rst) = node
+            .get("pmc_rst")
+            .or_else(|| node.get("pmc"))
+            .or_else(|| node.get("pmu"))
+        {
             self.analyze_pmc_rst(pmc_rst);
             return;
         }
