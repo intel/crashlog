@@ -51,7 +51,11 @@ impl<'a> Analyzer<'a> {
     fn analyze_record(&mut self, node: &Node) {
         match node.name.as_str().trim_end_matches(char::is_numeric) {
             "pmc_rst" => self.analyze_pmc_rst(node),
-            "punit" | "pmc" => self.analyze_reason(node),
+            "pmc" => {
+                self.analyze_reason(node);
+                self.analyze_pmc_rst(node)
+            }
+            "punit" => self.analyze_reason(node),
             "pcore" | "ecore" => self.analyze_core(node),
             "mca" => self.analyze_mca(node),
             "crashlog_agent" => self.analyze_crashlog_agent(node),
