@@ -226,6 +226,31 @@ impl EvtRecord {
     }
 }
 
+/// Returns the value of a rendered `UInt32` property, or [None] if the property is not present in
+/// the event.
+fn variant_u32(variant: &EVT_VARIANT) -> Option<u32> {
+    if variant.Type == EvtVarTypeUInt32.0 as u32 {
+        Some(unsafe { variant.Anonymous.UInt32Val })
+    } else {
+        None
+    }
+}
+
+/// Returns the content of a rendered `Binary` property, or [None] if the property is not present
+/// in the event.
+fn variant_binary(variant: &EVT_VARIANT) -> Option<&[u8]> {
+    if variant.Type != EvtVarTypeBinary.0 as u32 {
+        return None;
+    }
+
+    let data = unsafe { variant.Anonymous.BinaryVal };
+    if data.is_null() {
+        return None;
+    }
+
+    Some(unsafe { slice::from_raw_parts::<u8>(data, variant.Count as usize) })
+}
+
 fn query_crashlogs(path: PCWSTR, query: PCWSTR, query_flags: u32) -> Result<Vec<CrashLog>> {
     let query_handle = evt_query(path, query, query_flags)?;
 
@@ -243,7 +268,10 @@ fn query_crashlogs(path: PCWSTR, query: PCWSTR, query_flags: u32) -> Result<Vec<
         .map(EvtHandle)
     }?;
 
+    // Records split across several events, indexed by RecordId
     let mut records = HashMap::new();
+    // Records stored in a single event (no RecordId or SeqNum)
+    let mut standalone_records = Vec::new();
 
     loop {
         let events = evt_next(&query_handle, 1)?;
@@ -256,29 +284,42 @@ fn query_crashlogs(path: PCWSTR, query: PCWSTR, query_flags: u32) -> Result<Vec<
             let values = values.values();
 
             // Extract all the rendered values
-            let binary = unsafe {
-                slice::from_raw_parts::<u8>(values[0].Anonymous.BinaryVal, values[0].Count as usize)
+            let Some(binary) = variant_binary(&values[0]) else {
+                log::debug!("Ignoring event without RawData");
+                continue;
             };
-            let record_id = unsafe { values[1].Anonymous.UInt32Val };
-            let seq_num = unsafe { values[2].Anonymous.UInt32Val };
+            let record_id = variant_u32(&values[1]);
+            let seq_num = variant_u32(&values[2]);
             let filetimeval = unsafe { values[3].Anonymous.FileTimeVal };
             let computer = unsafe { values[4].Anonymous.StringVal };
 
-            records.entry(record_id).or_insert_with(|| {
-                let mut record = EvtRecord::new(record_id);
+            let new_record = |id| {
+                let mut record = EvtRecord::new(id);
                 record.set_time(filetimeval);
                 record.set_computer(computer);
                 record
-            });
+            };
 
-            if let Some(record) = records.get_mut(&record_id) {
-                record.add_chunk(seq_num, binary);
+            match (record_id, seq_num) {
+                (Some(record_id), Some(seq_num)) => {
+                    records
+                        .entry(record_id)
+                        .or_insert_with(|| new_record(record_id))
+                        .add_chunk(seq_num, binary);
+                }
+                _ => {
+                    // The whole record is stored in this event
+                    let mut record = new_record(record_id.unwrap_or_default());
+                    record.add_chunk(0, binary);
+                    standalone_records.push(record);
+                }
             }
         }
     }
 
     Ok(records
         .into_values()
+        .chain(standalone_records)
         .filter_map(|record| record.into_crashlog())
         .collect())
 }
