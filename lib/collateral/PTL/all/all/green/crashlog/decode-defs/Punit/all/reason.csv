@@ -1,0 +1,10 @@
+name;offset;size
+error;2;1
+manual_trigger;3;1
+core_trigger;4;1
+pmc_trigger;5;1
+ierr;16;1
+umc;17;1
+pcode_mca_trigger;18;1
+umcnf;19;1
+pcode_mca;22;10
