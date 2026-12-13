@@ -25,4 +25,6 @@ fn three_strike_timeout() {
         "CORE_TIMEOUT.SINGLE_STUCK_TRANSACTION.13014002340H"
     );
     assert_eq!(tags[1], "MCA.BANK3.INTERNAL_TIMER_ERROR.MSCOD_E184H");
+    assert_eq!(tags[2], "CRASHLOG_REASON.PUNIT.UMC");
+    assert!(tags.contains(&"CRASHLOG_REASON.PMC.EXTERNAL_TRIGGER".to_string()));
 }
