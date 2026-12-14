@@ -45,7 +45,7 @@ impl SourceProperties {
     /// pmt_crashlog0_0000_03_00.0_BMG_X2_PUNIT        (named endpoint)
     /// pmt_0000_03_00.0_BMG_X2_PUNIT+BMG_X2_OOBMSM    (BDF source)
     /// ```
-    pub fn to_filename(&self) -> String {
+    pub(crate) fn to_filename(&self) -> String {
         match self {
             Self::Acpi => String::from("acpi"),
             Self::EventLog => String::from("evt"),

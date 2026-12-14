@@ -49,7 +49,7 @@ impl PciBdf {
         })
     }
 
-    pub fn to_filename(&self) -> String {
+    pub(crate) fn to_filename(&self) -> String {
         format!(
             "{:04x}_{:02x}_{:02x}.{:x}",
             self.segment, self.bus, self.device, self.function
