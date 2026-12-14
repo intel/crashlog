@@ -45,9 +45,12 @@
 #     journalctl -u systemd-udevd | grep iclg-extract
 #
 # Customization:
-#   - Edit iclg-extract.sh to script the full iclg flow. This may include
-#     rearming the Crash Log trigger of the device that just completed a
-#     Crash Log collection or any other control command in other PMT devices.
+#   - By default, iclg-extract.sh rearms the Crash Log trigger of the device
+#     that just completed a Crash Log collection, if the device supports it.
+#     Rearming can be disabled by removing the rearm block at the end of
+#     iclg-extract.sh.
+#   - Edit iclg-extract.sh to script the full iclg flow, such as any other
+#     control command in other PMT devices.
 
 SUBSYSTEM=="intel_pmt", KERNEL=="crashlog*", ACTION=="change", \
     ENV{INTEL_PMT_CRASHLOG_EVENT}=="PRESENT", \
