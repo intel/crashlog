@@ -7,6 +7,7 @@ use crate::error::Error;
 use alloc::vec::Vec;
 
 #[derive(Debug, Default, Clone)]
+#[non_exhaustive]
 pub enum HeaderType {
     Type0,
     #[default]
