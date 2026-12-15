@@ -6,6 +6,7 @@
 mod header_type;
 mod reason;
 mod record_size;
+/// cbindgen:ignore
 pub mod record_types;
 mod version;
 
