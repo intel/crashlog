@@ -2,7 +2,6 @@
 // SPDX-License-Identifier: MIT
 
 //! Lists all the Crash Log record types.
-//! cbindgen:ignore
 
 pub const PMC: u8 = 0x1;
 pub const PMC_FW_TRACE: u8 = 0x2;
