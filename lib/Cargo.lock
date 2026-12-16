@@ -196,7 +196,7 @@ dependencies = [
 
 [[package]]
 name = "intel_crashlog"
-version = "1.2.1"
+version = "2.0.0"
 dependencies = [
  "acpi",
  "cargo-emit",
